@@ -7,6 +7,8 @@ import base64
 import uuid
 import re
 from OpenSSL import crypto
+from datetime import datetime
+import math
 # pylint: disable=C0209, E0401, R0913
 from acme_srv.helper import load_config, build_pem_file, uts_now, uts_to_date_utc, b64_url_recode, cert_serial_get, convert_string_to_byte, convert_byte_to_string, csr_cn_get, csr_san_get
 
@@ -584,10 +586,12 @@ class CAhandler(object):
         # pylint: disable=R0914, R0915
         self.logger.debug('CAhandler._cert_signing()')
 
+        max_validity = datetime.strptime(ca_cert.get_notAfter().decode('ascii'), '%Y%m%d%H%M%SZ') - datetime.now()
+
         # sign csr
         cert = crypto.X509()
         cert.gmtime_adj_notBefore(0)
-        cert.gmtime_adj_notAfter(self.cert_validity_days * 86400)
+        cert.gmtime_adj_notAfter(math.min(self.cert_validity_days * 86400, math.floor(max_validity.total_seconds())))
         cert.set_issuer(ca_cert.get_subject())
         cert.set_subject(subject)
         cert.set_pubkey(req.get_pubkey())
