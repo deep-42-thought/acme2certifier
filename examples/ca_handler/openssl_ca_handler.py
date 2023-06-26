@@ -584,7 +584,7 @@ class CAhandler(object):
     def _cert_signing_prep(self, ca_cert, req, subject):
         """ enroll certificate """
         # pylint: disable=R0914, R0915
-        self.logger.debug('CAhandler._cert_signing()')
+        self.logger.debug('CAhandler._cert_signing_prep()')
 
         max_validity = datetime.strptime(ca_cert.get_notAfter().decode('ascii'), '%Y%m%d%H%M%SZ') - datetime.now()
 
@@ -598,7 +598,7 @@ class CAhandler(object):
         cert.set_serial_number(uuid.uuid4().int)
         cert.set_version(2)
 
-        self.logger.debug('CAhandler._cert_signing() ended')
+        self.logger.debug('CAhandler._cert_signing_prep() ended')
         return cert
 
     def _cert_extension_apply(self, cert, ca_cert, req):
