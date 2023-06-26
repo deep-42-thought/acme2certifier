@@ -26,6 +26,7 @@ class CAhandler(object):
         }
         self.ca_cert_chain_list = []
         self.cert_validity_days = 365
+        self.limit_validity_to_signing_validity = False
         self.openssl_conf = None
         self.cert_save_path = None
         self.save_cert_as_hex = False
@@ -320,6 +321,8 @@ class CAhandler(object):
             self.ca_cert_chain_list = json.loads(config_dic['CAhandler']['ca_cert_chain_list'])
         if 'cert_validity_days' in config_dic['CAhandler']:
             self.cert_validity_days = int(config_dic['CAhandler']['cert_validity_days'])
+        if 'limit_validity_to_signing_validity' in config_dic['CAhandler']:
+            self.limit_validity_to_signing_validity = config_dic.getboolean('CAhandler', 'limit_validity_to_signing_validity', fallback=False)
         if 'cert_save_path' in config_dic['CAhandler']:
             self.cert_save_path = config_dic['CAhandler']['cert_save_path']
         if 'issuing_ca_crl' in config_dic['CAhandler']:
@@ -586,12 +589,10 @@ class CAhandler(object):
         # pylint: disable=R0914, R0915
         self.logger.debug('CAhandler._cert_signing_prep()')
 
-        max_validity = datetime.strptime(ca_cert.get_notAfter().decode('ascii'), '%Y%m%d%H%M%SZ') - datetime.now()
-
         # sign csr
         cert = crypto.X509()
         cert.gmtime_adj_notBefore(0)
-        cert.gmtime_adj_notAfter(math.min(self.cert_validity_days * 86400, math.floor(max_validity.total_seconds())))
+        cert.gmtime_adj_notAfter(self.cert_validity_days * 86400)
         cert.set_issuer(ca_cert.get_subject())
         cert.set_subject(subject)
         cert.set_pubkey(req.get_pubkey())
@@ -599,6 +600,17 @@ class CAhandler(object):
         cert.set_version(2)
 
         self.logger.debug('CAhandler._cert_signing_prep() ended')
+        return cert
+
+    def _cert_signing_limit_validity(self, ca_cert, cert):
+        self.logger.debug('CAhandler._cert_signing_limit_validity()')
+
+        max_validity = math.floor(datetime.strptime(ca_cert.get_notAfter().decode('ascii'), '%Y%m%d%H%M%SZ') - datetime.now())
+        cert_validity = math.floor(datetime.strptime(cert.get_notAfter().decode('ascii'), '%Y%m%d%H%M%SZ') - datetime.now())
+        if max_validity < cert_validity:
+            cert.gmtime_adj_notAfter(max_validity.total_seconds())
+
+        self.logger.debug('CAhandler._cert_signing_limit_validity() ended')
         return cert
 
     def _cert_extension_apply(self, cert, ca_cert, req):
@@ -657,6 +669,8 @@ class CAhandler(object):
                         setattr(subject, 'CN', enforce_cn)
 
                     cert = self._cert_signing_prep(ca_cert, req, subject)
+                    if self.limit_validity_to_signing_validity:
+                        self._cert_signing_limit_validity(ca_cert, req)
                     cert = self._cert_extension_apply(cert, ca_cert, req)
 
                     cert.sign(ca_key, 'sha256')
